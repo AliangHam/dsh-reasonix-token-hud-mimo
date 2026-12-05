@@ -1,9 +1,11 @@
 # Reasonix Token HUD · dsh-go
 
+> ⚠️ **非官方声明**：本仓库是 [beijiangwx/dsh-reasonix-token-hud](https://github.com/beijiangwx/dsh-reasonix-token-hud) 的**非官方分支（fork）**，专注小米 MiMo API 的 Token Plan 适配，**与小米公司 / Xiaomi MiMo 开放平台无隶属、许可或背书关系**，不是小米官方项目。MiMo、Xiaomi 等名称与商标归小米公司所有；文中「官方」仅指接口与牌价来自小米开放平台公开文档。插件只用你自己的 API Key 调用公开查询接口，使用风险自负。
+
 Reasonix Token HUD 的手机原生适配版：不依赖 Harness Web Client，直接在 dsh-go 的输入框上方显示一条实时状态。
 
 - npm：`reasonix-token-hud-dshgo`
-- GitHub：<https://github.com/beijiangwx/dsh-reasonix-token-hud/tree/main/dshgo>
+- GitHub：<https://github.com/AliangHam/dsh-reasonix-token-hud-mimo/tree/main/dshgo>
 - Cordis（网页 / 桌面）版仍是 `reasonix-token-hud`，两者互不干扰。
 
 ## 安装

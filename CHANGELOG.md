@@ -1,5 +1,7 @@
 # Changelog
 
+> ⚠️ 本仓库是 [beijiangwx/dsh-reasonix-token-hud](https://github.com/beijiangwx/dsh-reasonix-token-hud) 的**非官方分支（fork）**，专注小米 MiMo API 的 Token Plan 适配；与小米公司 / Xiaomi MiMo 开放平台无隶属或背书关系，非小米官方项目。以下版本号为本分支的修订记录。
+
 ## 1.3.0 — 2026-12-05
 
 Token Plan occupancy returns to the dsh-go version via the official credits API.

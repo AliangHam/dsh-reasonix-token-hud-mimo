@@ -3,7 +3,9 @@
 [![npm version](https://img.shields.io/npm/v/reasonix-token-hud.svg)](https://www.npmjs.com/package/reasonix-token-hud)
 [![npm license](https://img.shields.io/npm/l/reasonix-token-hud.svg)](./LICENSE)
 
-GitHub: <https://github.com/beijiangwx/dsh-reasonix-token-hud>
+GitHub: <https://github.com/AliangHam/dsh-reasonix-token-hud-mimo>
+
+> ⚠️ **非官方声明**：本仓库是 [beijiangwx/dsh-reasonix-token-hud](https://github.com/beijiangwx/dsh-reasonix-token-hud) 的**非官方分支（fork）**，专注小米 MiMo API 的 Token Plan 适配，**与小米公司 / Xiaomi MiMo 开放平台无隶属、许可或背书关系**，不是小米官方项目。MiMo、Xiaomi 等名称与商标归小米公司所有；文中「官方」仅指接口、牌价与文档来自小米开放平台公开页面。插件只用你自己的 API Key 调用公开查询接口，数据准确性、可用性与使用风险自负。
 
 DeepSeek Harness 的右侧栏插件：实时监控**当前会话**的 token 用量、上下文占用与会话费用，并显示小米官方 API 余额与 Token Plan 额度占用百分比。
 
