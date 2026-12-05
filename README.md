@@ -5,7 +5,7 @@
 
 GitHub: <https://github.com/beijiangwx/dsh-reasonix-token-hud>
 
-DeepSeek Harness 的右侧栏插件：实时监控**当前会话**的 token 用量、上下文占用与会话费用，并在底栏显示账户余额。
+DeepSeek Harness 的右侧栏插件：实时监控**当前会话**的 token 用量、上下文占用与会话费用，并显示小米官方 API 余额与 Token Plan 额度占用百分比。
 
 ## 两个版本
 
@@ -14,9 +14,11 @@ DeepSeek Harness 的右侧栏插件：实时监控**当前会话**的 token 用�
 
 > 名字里的 “Reasonix” 只是向 Reasonix 的 HUD 思路致敬；本项目是独立的 DSH 插件，与 DeepSeek-Reasonix 项目没有隶属或背书关系。
 
-- **右侧栏「用量与费用」标签页** —— 费用大数字、上下文占用条、四类 token 明细、费用构成、按模型/峰谷拆分，以及可编辑的计价设置。
+- **右侧栏「用量与费用」标签页** —— 费用大数字、**小米 MiMo 账户卡（Token Plan 占用百分比 + API 余额）**、上下文占用条、四类 token 明细、费用构成、按模型拆分，以及可切换 CNY/USD 的计价设置。
 - **对话头部费用胶囊** —— 始终显示的实时估算费用，点击直接打开侧栏标签页；会话还没有用量时自动隐藏。
 - **对话底栏余额胶囊** —— 和「缓存命中」同一行的账户余额（走宿主自带的 Account Remote，与「设置 → 账户」同源），点击立即刷新；未登录或只有 API Key 时自动隐藏。
+- **小米官方资产** —— API 余额（sk- Key）与 Token Plan 额度占用百分比（tp- Key）经插件同源路由 `/api/mimo-hud` 由 Host 代取，5 分钟缓存。
+- **官方牌价同步** —— mimo-v2.6-flash / pro / pro-ultraspeed 按小米官方价逐模型计价（缓存写入免费），可切换人民币 / 美元，默认人民币。
 - 没有轮询会话数据：所有用量数字来自 Session 投影（projection）推送，随事件实时更新，断线重连后自动恢复。
 
 ## 界面
@@ -26,6 +28,13 @@ DeepSeek Harness 的右侧栏插件：实时监控**当前会话**的 token 用�
 │ ● 运行中                 侧边栏用量插件 │
 │ ¥0.0832                            │
 │ 本会话估算 · CNY · 7 次计费 · 已省 ¥0.03 │
+│ ┌ 小米 MiMo 账户               刷新 ┐│
+│ │ Token Plan 额度占用 · pro     15% ││
+│ │ █████░░░░░░░░░░░░░░            ││
+│ │ 1.50M / 10.0M credits  至2027-09-21│
+│ │ API 余额                  ¥17.30 ││
+│ │ 现金 ¥12.30 · 赠送 ¥5.00         ││
+│ └──────────────────────────────┘ │
 │ ┌──────────────────────────────┐ │
 │ │ 上下文占用              72% │ │
 │ │ ██████████████░░░░ 92.0K / 128K │
@@ -35,14 +44,15 @@ DeepSeek Harness 的右侧栏插件：实时监控**当前会话**的 token 用�
 │ 未缓存输入 缓存读取 缓存写入 输出    │
 │ ┌ 费用构成                  ¥0.0832 ┐
 │ │ ███████████████░░░░              │
-│ │ ● 未缓存输入  1,200   ¥0.0024    │
-│ │ ● 缓存读取   48,000   ¥0.0019    │
-│ │ ● 输出        3,400   ¥0.0272    │
-│ └ 缓存命中已省 ¥0.031 ─────────────┘
+│ │ ● 未缓存输入  1,200   ¥0.0012    │
+│ │ ● 缓存读取   48,000   ¥0.0010    │
+│ │ ● 输出        3,400   ¥0.0068    │
+│ └ 缓存命中已省 ¥0.009 ─────────────┘
 │ 按模型                    7 次请求 │
-│ deepseek-flash             ¥0.0832 │
-│ 51.6K tokens  [峰 30.9K] [闲 20.7K]│
+│ mi-plan/mimo-v2.6-flash    ¥0.0832 │
+│ 51.6K tokens                        │
 │ ⚙ 计价设置 · CNY / 百万 tokens      │
+│   计价货币 [人民币 CNY] [美元 USD]   │
 │ 数据来自本次会话的用量投影……        │
 └────────────────────────────────────┘
 
@@ -52,34 +62,45 @@ DeepSeek Harness 的右侧栏插件：实时监控**当前会话**的 token 用�
 
 ## 数据从哪来
 
-| 投影 | 提供方 | 用途 |
+| 投影 / 接口 | 提供方 | 用途 |
 | --- | --- | --- |
 | `usageMeter` | **本插件的 Host 半** | 按 provider/model 与高峰/空闲时段拆分的计费总量 |
 | `tokenUsage` | `@deepseek-ai/dsh-token-meter` | 未缓存输入、缓存读取、缓存写入、输出总量（Host 半缺失时的回退） |
 | `contextPressure` | 同上 | 下一次请求预计占用的上下文、上下文窗口 |
 | `contextBreakdown` | 同上 | 系统 / 工具 / 消息的近似构成 |
+| `GET /api/mimo-hud` | **本插件的 Host 半** | 小米官方 API 余额 + Token Plan 额度占用（浏览器不直连，Host 代理并缓存 5 分钟） |
 
 为什么要自己的投影：内置 `tokenUsage` 只有总量，没有「哪一次请求发生在高峰还是空闲」。本插件在 Host 侧折叠 `session/event` 时给每个用量样本打上时段与模型标签，再让界面按标签计价，因此跨峰谷边界的会话不会被整体按「当前时段」错算。
 
+### 小米官方资产的来源
+
+三个新功能都走小米开放平台的正式查询接口（<https://mimo.mi.com/docs/zh-CN/api/asset/balance-get>、<https://mimo.mi.com/docs/zh-CN/api/asset/credits-get>）：
+
+- **API 余额**（`sk-` Key）：`GET https://api.xiaomimimo.com/v1/platform/balance`，显示现金 + 赠送合计，授信额度单列不计入。
+- **Token Plan 占用百分比**（`tp-` Key）：`GET https://token-plan-<region>.xiaomimimo.com/v1/platform/token_plan`，`used_credits / total_credits` 画成进度条，附套餐码与到期日。
+- 两个端点都**不发 CORS 头**，所以浏览器半只请求插件自己的同源路由 `GET /api/mimo-hud`（`?refresh=1` 强制刷新），由 Host 半代为取数并缓存 5 分钟。
+- **Key 从哪来**：插件配置 `mimoApiKey` / `mimoTokenPlanKey` / `mimoPlanRegion`（cn / sgp / ams），或凭据库 `MIMO_API_KEY` / `MIMO_TOKEN_PLAN_KEY`。没配 Key 时返回 `no-key`，不发任何请求，卡片显示配置提示。
+- 中转站（如 magpie 网关）没有这些端点，读不到官方余额与套餐占用——这是接口归属决定的，不是插件缺陷。
+
 ### 余额的来源
 
-余额不是 Session 投影：它通过宿主自带的一等 Account Remote（`ctx.remote.account.getBalance`）读取，和「设置 → 账户」显示的是同一份平台余额（充值钱包 + 赠送钱包）。底栏胶囊出现时读一次，之后每 5 分钟刷新；点胶囊立即重查。未登录、只有 API Key、或组合里没有 account 服务时拿不到余额，胶囊自动隐藏。
+底栏余额胶囊仍走宿主自带的一等 Account Remote（`ctx.remote.account.getBalance`），和「设置 → 账户」显示的是同一份平台余额（充值钱包 + 赠送钱包）。底栏胶囊出现时读一次，之后每 5 分钟刷新；点胶囊立即重查。未登录、只有 API Key、或组合里没有 account 服务时拿不到余额，胶囊自动隐藏。
 
 ## 计价规则
 
-默认值取 DeepSeek 官方 CNY 价目（每百万 tokens，模型 `deepseek-flash` / DeepSeek-V4.1-Flash）：
+默认按**小米官方牌价**逐模型计价（每百万 tokens，实时推理，缓存写入限时免费）：
 
-| 项目 | 高峰 | 空闲 |
-| --- | --- | --- |
-| 输入（未命中缓存） | ¥2.00 | ¥1.00 |
-| 缓存读取 | ¥0.04 | ¥0.02 |
-| 缓存写入 | 按输入价 | 按输入价的一半 |
-| 输出 | ¥8.00 | ¥4.00 |
+| 模型 | 输入（命中缓存） | 输入（未命中） | 输出 |
+| --- | --- | --- | --- |
+| mimo-v2.6-flash | ¥0.02 / $0.0028 | ¥1.00 / $0.14 | ¥2.00 / $0.28 |
+| mimo-v2.6-pro | ¥0.025 / $0.0036 | ¥3.00 / $0.435 | ¥6.00 / $0.87 |
+| mimo-v2.6-pro-ultraspeed | ¥0.25 / $0.036 | ¥30.00 / $4.35 | ¥60.00 / $8.70 |
 
-- 高峰：北京时间周一至周五 09:00–12:00、14:00–18:00；其余时间（含周末全天）为空闲。
-- 中国法定节假日没有建模，会按高峰计价，只会让估算偏高。
-- 单价可在面板「计价设置」里修改，保存在浏览器 `localStorage`（键 `reasonix-token-hud/rates/v1`），对头部胶囊立即生效。
-- 价格来源：<https://api-docs.deepseek.com/zh-cn/quick_start/pricing>（错峰规则同样来自该页）。
+- **货币切换**：计价设置里可选 CNY / USD（默认 CNY），官方价目、回退单价与所有金额显示同步切换；两种货币的自定义单价分别保存。
+- **表外模型**（中转站自定义 id、非 mimo-v2.6 系列）用可编辑的回退单价计价，默认等于 flash 官方价。
+- 小米官方**没有峰谷价**，官方价目不做半价折算；回退单价保留「空闲时段 50%」选项（默认关）。
+- 单价与货币保存在浏览器 `localStorage`（键 `reasonix-token-hud/rates/v1`），对头部胶囊立即生效。
+- 价格来源：<https://mimo.mi.com/docs/zh-CN/pricing>。
 - 所有金额都是**估算**，以官方账单为准。
 
 ## 安装
@@ -137,10 +158,11 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 ## 目录
 
 ```
-lib/index.js      Host 半：注册 usageMeter 投影
+lib/index.js      Host 半：注册 usageMeter 投影 + /api/mimo-hud 资产路由
 lib/fold.js       投影的纯折叠逻辑（可单测）
+lib/mimo.js       小米官方余额 / Token Plan 接口的取数与解析（可单测）
 lib/client.js     浏览器半：右侧栏标签页 + 头部费用胶囊 + 底栏余额胶囊
-cordis.patch.yml  插入 Host 入口
+cordis.patch.yml  插入 Host 入口（含可选 Key 配置说明）
 install.ps1       安装到 Desktop profile
 uninstall.ps1     卸载
 test/             Node 单元测试
@@ -150,8 +172,8 @@ CHANGELOG.md      版本记录
 
 ## 开发
 
-```powershell
-node --test test/
+```bash
+node --test test/*.mjs
 ```
 
 或使用 DSH 自带的 Node（本机）：
@@ -160,4 +182,4 @@ node --test test/
 & "C:\Users\<you>\AppData\Local\Programs\DeepSeek Harness\DeepSeek Harness.exe" --test test
 ```
 
-测试覆盖：峰谷判定、用量替换/重试语义、按模型与时段拆桶、视图记忆化、价格计算、组件在完整/回退/空数据下的渲染、Host 注册契约。
+测试覆盖：峰谷判定、用量替换/重试语义、按模型拆桶、视图记忆化、官方牌价与货币切换、资产接口解析与错误分类、Key 解析、价格计算、组件在完整/回退/空数据下的渲染、Host 注册契约。

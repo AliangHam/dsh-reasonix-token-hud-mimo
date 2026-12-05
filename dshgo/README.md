@@ -16,16 +16,22 @@ dsh plugin --profile web add reasonix-token-hud-dshgo
 
 ## 在哪看
 
-- **输入框上方状态条**：`¥0.083 · 96K · 余¥12`（余额拿不到时省略）。
-- **点状态条**：打开「用量与费用」面板，含费用、tokens、缓存命中、上下文占用、四类 token、按模型费用、峰谷与缓存节省。
-- **「复制用量」动作**：输入框操作菜单里，把本次会话摘要复制到剪贴板。
+- **输入框上方状态条**：`¥0.083·96K·TP3%·余¥17`（分隔符不带空格、套餐/余额拿不到时省略，尽量窄）。
+- **点状态条**：打开「用量与费用」面板，含费用、**API 余额（现金/赠送明细）**、**套餐占用进度条**、tokens、缓存命中、上下文占用、四类 token、按模型费用与缓存节省。
+- **「HUD 设置」面板**（对话详情「插件」页签 / 「全部功能」）：填 `sk-` Key 与 `tp-` Key、切换显示货币与套餐区域、编辑每个模型的 CNY/USD 单价，一键「拉取价格」从官网预填，「恢复默认」回到内置牌价。存到 `~/.dsh/reasonix-hud.json`（0600）。
 - 面板也会出现在对话详情的「插件」页签和「全部功能」里。
 
 ## 数据口径
 
-- 费用为估算：输入 ¥2 / 缓存读取 ¥0.04 / 输出 ¥8（每百万 tokens）；高峰为北京时间工作日 09–12、14–18，空闲半价。
-- 余额来自引擎的 `deepseekAccount.getBalance`；平台余额接口不可达时显示 `—`，不影响 token 与费用统计。
-- 扫描当前会话事件，按 `turn:step` 替换、重试另计，与 token-meter 的 `tokenUsage` 口径一致；按样本时间区分峰谷。
+- 费用按**小米官方牌价**逐模型估算（每百万 tokens，缓存写入限时免费）：
+  flash ¥1 / ¥0.02 / ¥2，pro ¥3 / ¥0.025 / ¥6，ultraspeed ¥30 / ¥0.25 / ¥60（输入未命中 / 命中缓存 / 输出）；
+  表外模型用回退单价（默认 flash 价）。官方价没有峰谷，不做半价折算。
+- **计价货币**：设置面板可选 `CNY`（默认）/ `USD`，价目与金额符号同步切换；也可写插件配置 `currency`。
+- **单价可改**：设置面板里每个模型一行，按 `输入/缓存命中/输出` 格式填（如 `1/0.02/2`，CNY、USD 各一页），保存后估算立即生效；「拉取价格」解析官网价格页 + `/v1/models` 模型列表预填，「恢复默认」清掉自定义价。
+- **API 余额**（`sk-` Key）：`GET https://api.xiaomimimo.com/v1/platform/balance`，现金 + 赠送合计；不可达时显示 `—`，不影响 token 与费用统计。
+- **套餐占用**（`tp-` Key）：`GET https://token-plan-<region>.xiaomimimo.com/v1/platform/token_plan`（cn / sgp / ams，控制台 plan-manage 页可见专属区域与 Key），`used_credits / total_credits` 画成进度条，状态条缩写为 `TP3%`，附套餐码与到期日；占用 ≥75% 状态条变黄、≥90% 变红。
+- Key 来源优先级：`~/.dsh/reasonix-hud.json`（设置面板填写）→ 插件配置 `mimoApiKey` / `mimoTokenPlanKey` → 凭据库 `MIMO_API_KEY` / `MIMO_TOKEN_PLAN_KEY`；未配置时显示「未配置 sk- / tp- Key」，不发请求。结果缓存 5 分钟。
+- 扫描当前会话事件，按 `turn:step` 替换、重试另计，与 token-meter 的 `tokenUsage` 口径一致。
 
 ## 开发
 

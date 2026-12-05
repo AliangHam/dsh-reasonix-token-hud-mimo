@@ -1,5 +1,74 @@
 # Changelog
 
+## 1.3.0 — 2026-12-05
+
+Token Plan occupancy returns to the dsh-go version via the official credits API.
+
+- **套餐占用回归**（dsh-go 版）：小米 2026-11-03 上线官方余量查询接口
+  （`GET https://token-plan-<region>.xiaomimimo.com/v1/platform/token_plan`，
+  `api-key: tp-…`），不再需要网页 cookie。面板新增「套餐占用」进度条
+  （已用/总额 + 套餐码 + 到期日），资产行显示 `3.1% · 剩 11G credits`；
+  状态条追加 `TP3%` 段（24 字符预算内逐段追加，放不下先丢余额段）。
+  占用 ≥75% 状态条变黄、≥90% 变红；进度条 ≥60% 黄、≥85% 红。
+- **设置面板新增**：`tp-` Key 输入框与「套餐区域」选择（cn / sgp / ams，
+  对应控制台 plan-manage 页的专属 Base URL），与显示货币并排成行；保存时
+  校验 `tp-` 前缀，区域非法时保持原值。Key 来源优先级：设置文件 →
+  插件配置 `mimoTokenPlanKey` / `planRegion` → 凭据 `MIMO_TOKEN_PLAN_KEY`。
+- **数字格式**：`fmtTokens` 新增 G 档（套餐总额 110 亿 credits 显示 `11G`
+  而非 `10661M`）；余额与套餐并行拉取（`Promise.all`），任一失败互不影响。
+- 66 Node tests：新增套餐进度条/状态条段落/tp- Key 保存与校验/区域回退。
+
+## 1.2.0 — 2026-11-29
+
+dsh-go settings panel, narrower strip, Token Plan dropped.
+
+- **「HUD 设置」面板**（dsh-go，第二个 panel）：App 内填写 `sk-` Key、切换
+  CNY/USD、按模型编辑 CNY/USD 单价（每百万 tokens，缓存写入免费）；「拉取价格」
+  解析官网价格页并用 Key 调 `/v1/models` 预填模型列表与单价，「恢复默认」回到
+  内置牌价。设置持久化到 `~/.dsh/reasonix-hud.json`（0600），优先级高于插件
+  配置与凭据库。App 不支持 v2 表单时降级为文件路径说明。
+- **状态条更窄**：分隔符去空格、金额去尾零（`¥3.00 · 2M · 套15% · 余¥17` →
+  `¥3·2M·余¥17`），并移除 Token Plan 段，典型宽度从 24 字符降到 10–14。
+- **Token Plan 占用移除**（dsh-go 版）：`tp-` Key 没有可从主机调用的查询
+  接口，套餐进度条、状态条段落与摘要行全部去掉，只保留 `sk-` API 余额。
+  网页版 1.1.0 的实现保留不动。
+- **逐模型单价可覆盖**：`officialPriceFor` 改为最长子串匹配任意表内模型
+  （不再硬编码三个 id），设置里的自定义价与内置牌价合并后参与估算。
+- **设置页排版压缩**：价格编辑从「模型名一行 + 输入/缓存/输出三个大框」改为
+  每模型一个 `输入/缓存命中/输出` 单行（如 `1/0.02/2`），标签直接用模型 id，
+  页签说明合并为一行，表单纵向长度约降到原来的三分之一。
+- **「复制用量」动作移除**（dsh-go 版）：输入框菜单里的复制摘要入口及其
+  `summaryText` 实现删掉，胶囊槽位不再占用。
+- 62 Node tests：余额展示、状态条宽度预算、设置保存/重拉/恢复/格式校验、
+  价格页解析、模型列表过滤。
+
+## 1.1.0 — 2026-11-29
+
+MiMo adaptation: three new capabilities plus official price sync.
+
+- **Official API balance** — pay-as-you-go balance
+  (`GET https://api.xiaomimimo.com/v1/platform/balance`, `api-key: sk-…`)
+  shown as a「小米 MiMo 账户」card in the sidebar panel and in the dsh-go
+  strip/panel, with cash / gift / credit split and a manual refresh. The host
+  fetches it through the new same-origin route `GET /api/mimo-hud` because the
+  endpoint sends no CORS headers.
+- **Token Plan occupancy percentage** — used / total credits as a percentage
+  bar with plan code and period end (`GET https://token-plan-<region>.xiaomimimo.com/v1/platform/token_plan`,
+  `api-key: tp-…`), on the same card in the web panel and as a dedicated
+  `progress` row in the dsh-go panel.
+- **Official price sync + currency switch** — per-model Xiaomi list prices
+  (flash / pro / pro-ultraspeed, cache write free) in both CNY and USD replace
+  the old single DeepSeek rate; the settings card switches the display and
+  pricing currency (default CNY). Unknown models fall back to an editable
+  per-currency rate set. MiMo has no peak/off-peak tier, so official buckets
+  are never halved.
+- Keys come from plugin config (`mimoApiKey`, `mimoTokenPlanKey`,
+  `mimoPlanRegion`) or the credential store (`MIMO_API_KEY`,
+  `MIMO_TOKEN_PLAN_KEY`, …); a missing key reports `no-key` without sending a
+  request. Asset results are cached five minutes; `?refresh=1` bypasses.
+- 46 Node tests covering the asset parsers, HTTP classification, key
+  resolution, official price lookup, currency settings and the route.
+
 ## 1.0.2 — 2026-11-01
 
 Metadata fix: the package now points at the actual repository,

@@ -1,4 +1,12 @@
 # id: any unique id; name: must equal "name" in package.json.
+#
+# 可选配置（推荐在 App 内「HUD 设置」面板里改，会存到 ~/.dsh/reasonix-hud.json）：
+#   config:
+#     currency: CNY           # 计价货币：CNY（默认）| USD
+#     mimoApiKey: ''          # 按量付费 API Key（sk-…）→ API 余额 + 模型列表
+#     mimoTokenPlanKey: ''    # Token Plan Key（tp-…）→ 套餐额度占用百分比
+#     planRegion: cn          # 套餐区域：cn（默认）| sgp | ams
+#     settingsPath: ''        # 设置文件路径（默认 ~/.dsh/reasonix-hud.json）
 - insert:
     - id: reasonix-token-hud-dshgo
       name: reasonix-token-hud-dshgo

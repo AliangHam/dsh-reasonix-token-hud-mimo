@@ -1,6 +1,6 @@
 {
   "name": "reasonix-token-hud-dshgo",
-  "version": "1.0.0-android",
+  "version": "1.3.0-android",
   "description": "Reasonix Token HUD for dsh-go: live session token usage, context occupancy, estimated CNY cost and account balance in the native phone app.",
   "type": "module",
   "main": "lib/index.js",
@@ -14,32 +14,48 @@
   },
   "dshGo": {
     "v": 1,
-    "title": { "zh": "用量与费用", "en": "Usage & Cost" },
+    "title": {
+      "zh": "用量与费用",
+      "en": "Usage & Cost"
+    },
     "icon": "coin",
     "wants": [],
     "contributes": {
-      "composer.actions": [
-        {
-          "id": "copy",
-          "label": { "zh": "复制用量", "en": "Copy usage" },
-          "icon": "copy"
-        }
-      ],
       "composer.strip": [
-        { "id": "strip", "icon": "coin", "panel": "hud" }
+        {
+          "id": "strip",
+          "icon": "coin",
+          "panel": "hud"
+        }
       ],
       "panels": [
         {
           "id": "hud",
           "title": "用量与费用",
           "icon": "coin",
-          "placement": ["session.tab", "features", "chat.panel"]
+          "placement": [
+            "session.tab",
+            "features",
+            "chat.panel"
+          ]
+        },
+        {
+          "id": "settings",
+          "title": "HUD 设置",
+          "icon": "settings",
+          "placement": [
+            "session.tab",
+            "features",
+            "chat.panel"
+          ]
         }
       ]
     }
   },
   "files": [
     "lib/index.js",
+    "lib/mimo.js",
+    "lib/settings.js",
     "cordis.patch.yml",
     "README.md"
   ],

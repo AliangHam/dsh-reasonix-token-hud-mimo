@@ -1,5 +1,12 @@
 # reasonix-token-hud bundle patch：把「用量与费用」HUD 插入 profile 的 layer 栈。
 # 选择本包到 dsh.profile.bundles 后，该 insert 生效。
+#
+# 可选配置（三个功能共用；Key 也可不填这里，改存凭据 MIMO_API_KEY /
+# MIMO_TOKEN_PLAN_KEY，或写进环境变量）：
+#   config:
+#     mimoApiKey: ''          # 按量付费 API Key（sk-…）→ 官方 API 余额
+#     mimoTokenPlanKey: ''    # Token Plan Key（tp-…）→ 套餐额度占用百分比
+#     mimoPlanRegion: cn      # cn | sgp | ams（Token Plan 集群）
 - insert:
     - id: reasonix-token-hud
       name: 'reasonix-token-hud'
