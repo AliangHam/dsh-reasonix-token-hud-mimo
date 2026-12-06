@@ -2,6 +2,20 @@
 
 > ⚠️ 本仓库是 [beijiangwx/dsh-reasonix-token-hud](https://github.com/beijiangwx/dsh-reasonix-token-hud) 的**非官方分支（fork）**，专注小米 MiMo API 的 Token Plan 适配；与小米公司 / Xiaomi MiMo 开放平台无隶属或背书关系，非小米官方项目。以下版本号为本分支的修订记录。
 
+## 1.3.1 — 2026-12-06
+
+面板排版优化（资产前置 + 合并，方案 B）。
+
+- **两个大数字并排**：「本会话估算」与「API 余额」合成一行，现金/赠送明细降为
+  余额下方的 caption；原 3-metric 行的 2+1 换行消失，「总 tokens / 缓存命中」
+  正好一行。
+- **去重**：资产区不再重复显示「API 余额」；「套餐占用 + 套餐周期」两行合并为
+  一行 `套餐 · 3.1% · 剩 11G · 12-29`。
+- **修复截断**：套餐进度条 caption 缩为 `732M / 11G`（label 不再被挤成「套…」），
+  未配置/出错时 caption 显示 `—`，提示保留在明细行。
+- **设置按钮移到面板最下方**：顶部不再被全宽「设置 Key 与价格」占用。
+- 66 Node tests：断言同步为新结构（caption 承载余额明细、合并的套餐单行）。
+
 ## 1.3.0 — 2026-12-05
 
 Token Plan occupancy returns to the dsh-go version via the official credits API.

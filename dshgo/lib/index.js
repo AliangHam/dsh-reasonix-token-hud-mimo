@@ -538,62 +538,53 @@ function assetTone() {
   return tone
 }
 
-/** Caption under the plan progress: occupancy split, or the failure class. */
-function planCaption() {
+/** Right-side caption of the plan progress: used / total, or a dash. */
+function planProgressCaption() {
   const plan = mimoState.plan
-  if (plan !== null) {
-    const period = plan.endAt ? ` · 至 ${String(plan.endAt).slice(0, 10)} 到期` : ''
-    const code = plan.planCode ? ` · ${plan.planCode}` : ''
-    return `已用 ${fmtTokens(plan.used)} / ${fmtTokens(plan.total)}${code}${period}`
-  }
-  if (mimoState.errors.plan === 'no-key') return '未配置 tp- Key（控制台 plan-manage 页获取）'
-  return assetErrorText(mimoState.errors.plan) ?? '未配置 tp- Key'
+  if (plan === null) return '—'
+  return `${fmtTokens(plan.used)} / ${fmtTokens(plan.total)}`
 }
 
-/** Panel data: one extra row per asset plus the plan progress numbers. */
+/** One merged plan row: occupancy · remaining · period end (or the hint). */
 function planAssetRows() {
-  const rows = []
   const plan = mimoState.plan
   if (plan !== null) {
-    rows.push(['套餐占用', `${plan.percent.toFixed(1)}% · 剩 ${fmtTokens(plan.remaining)} credits`])
-    if (plan.endAt !== null) rows.push(['套餐周期', `${plan.planCode ?? '套餐'} · 至 ${String(plan.endAt).slice(0, 10)}`])
-    return rows
+    const end = plan.endAt ? ` · ${String(plan.endAt).slice(5, 10)}` : ''
+    return [['套餐', `${plan.percent.toFixed(1)}% · 剩 ${fmtTokens(plan.remaining)}${end}`]]
   }
   const error = mimoState.errors.plan
-  if (error === 'no-key') rows.push(['套餐占用', '未配置 tp- Key'])
-  else {
-    const text = assetErrorText(error)
-    if (text !== null) rows.push(['套餐占用', text])
+  if (error === 'no-key') return [['套餐', '未配置 tp- Key']]
+  const text = assetErrorText(error)
+  return text === null ? [] : [['套餐', text]]
+}
+
+/** Caption under the balance metric: cash/gift split, or the failure hint. */
+function balanceCaption() {
+  const balance = mimoState.balance
+  if (balance !== null) {
+    const parts = []
+    if (balance.cash !== null) parts.push(`现金 ${fmtBalance(balance.cash, balance.currency)}`)
+    if (balance.gift !== null) parts.push(`赠送 ${fmtBalance(balance.gift, balance.currency)}`)
+    return parts.join(' · ')
   }
-  return rows
+  if (mimoState.errors.balance === 'no-key') return '未配置 sk- Key'
+  return assetErrorText(mimoState.errors.balance) ?? ''
 }
 
 function panelData(usage) {
   const pct = usage.contextPct
   const balance = mimoState.balance
   const plan = mimoState.plan
-  const assetRows = []
-  if (balance !== null) {
-    assetRows.push(['API 余额', fmtBalance(balance.amount, balance.currency)])
-    const split = [
-      balance.cash === null ? null : `现金 ${fmtBalance(balance.cash, balance.currency)}`,
-      balance.gift === null ? null : `赠送 ${fmtBalance(balance.gift, balance.currency)}`
-    ].filter(Boolean)
-    if (split.length > 0) assetRows.push(['余额明细', split.join(' · ')])
-  } else {
-    const text = assetErrorText(mimoState.errors.balance)
-    if (text !== null && mimoState.errors.balance !== 'no-key') assetRows.push(['API 余额', text])
-    if (mimoState.errors.balance === 'no-key') assetRows.push(['API 余额', '未配置 sk- Key'])
-  }
-  assetRows.push(...planAssetRows())
+  const assetRows = planAssetRows()
   return {
     cost: fmtMoney(usage.cost),
     costCaption: `${displayCurrency} · 以官方账单为准`,
     tokens: fmtTokens(usage.tokens),
     cacheHit: fmtPct(usage.cacheHit),
     balance: balance !== null ? fmtBalance(balance.amount, balance.currency) : '—',
+    balanceCaption: balanceCaption(),
     planPct: plan !== null ? Math.round(plan.percent) : 0,
-    planCaption: planCaption(),
+    planCaption: planProgressCaption(),
     planTone: plan === null ? 'info' : plan.percent >= 85 ? 'bad' : plan.percent >= 60 ? 'warn' : 'good',
     contextPct: pct === null ? 0 : Math.round(pct),
     contextText:
@@ -624,23 +615,20 @@ const VIEW = {
   title: '用量与费用',
   children: [
     {
-      type: 'actions',
-      items: [{ label: '设置 Key 与价格', action: 'openSettings', icon: 'settings' }]
-    },
-    {
-      type: 'metric',
-      label: '本会话估算',
-      value: { $: 'data.cost' },
-      caption: { $: 'data.costCaption' }
+      type: 'row',
+      children: [
+        { type: 'metric', label: '本会话估算', value: { $: 'data.cost' }, caption: { $: 'data.costCaption' } },
+        { type: 'metric', label: 'API 余额', value: { $: 'data.balance' }, caption: { $: 'data.balanceCaption' } }
+      ]
     },
     {
       type: 'row',
       children: [
         { type: 'metric', label: '总 tokens', value: { $: 'data.tokens' } },
-        { type: 'metric', label: '缓存命中', value: { $: 'data.cacheHit' } },
-        { type: 'metric', label: 'API 余额', value: { $: 'data.balance' } }
+        { type: 'metric', label: '缓存命中', value: { $: 'data.cacheHit' } }
       ]
     },
+    { type: 'keyValue', items: { $: 'data.assets' } },
     {
       type: 'progress',
       label: '上下文占用',
@@ -657,7 +645,6 @@ const VIEW = {
       caption: { $: 'data.planCaption' },
       tone: { $: 'data.planTone' }
     },
-    { type: 'keyValue', items: { $: 'data.assets' } },
     { type: 'keyValue', items: { $: 'data.breakdown' } },
     {
       type: 'table',
@@ -669,6 +656,10 @@ const VIEW = {
       type: 'callout',
       text: '估算值，以官方账单为准；mimo-v2.6 系列按小米官方牌价计价。',
       tone: 'info'
+    },
+    {
+      type: 'actions',
+      items: [{ label: '设置 Key 与价格', action: 'openSettings', icon: 'settings' }]
     }
   ]
 }

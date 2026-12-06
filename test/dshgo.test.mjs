@@ -164,12 +164,13 @@ test("panel shows balance rows and no Token Plan rows", async () => {
 		const captured = boot({ keys: { MIMO_API_KEY: "sk-test" } });
 		const panel = await readPanel(captured);
 		assert.equal(panel.balance, "¥17.30");
-		assert.ok(panel.assets.some((row) => row[0] === "API 余额" && row[1] === "¥17.30"));
-		assert.ok(panel.assets.some((row) => row[0] === "余额明细" && row[1].includes("现金")));
+		// The cash/gift split lives under the balance metric, not a second row.
+		assert.ok(panel.balanceCaption.includes("现金 ¥12.30"), panel.balanceCaption);
+		assert.ok(panel.balanceCaption.includes("赠送 ¥5.00"), panel.balanceCaption);
 		assert.ok(!JSON.stringify(panel).includes("Token Plan"), "no plan fields in the payload");
 		// Without a tp- key the progress sits at 0 with a configuration hint.
 		assert.equal(panel.planPct, 0);
-		assert.ok(panel.assets.some((row) => row[0] === "套餐占用" && row[1] === "未配置 tp- Key"));
+		assert.ok(panel.assets.some((row) => row[0] === "套餐" && row[1] === "未配置 tp- Key"));
 	} finally {
 		delete globalThis.fetch;
 	}
@@ -181,14 +182,17 @@ test("panel shows the plan progress and occupancy rows", async () => {
 		const captured = boot({ keys: { MIMO_API_KEY: "sk-test", MIMO_TOKEN_PLAN_KEY: "tp-test" } });
 		const panel = await readPanel(captured);
 		assert.equal(panel.planPct, 3);
-		assert.ok(panel.planCaption.includes("standard"), panel.planCaption);
-		assert.ok(panel.planCaption.includes("2026-12-29"), panel.planCaption);
+		// The progress caption stays short so the label never gets squeezed.
+		assert.equal(panel.planCaption, "339M / 11G");
 		assert.equal(panel.planTone, "good");
+		// Occupancy · remaining · period end merged into a single row.
 		assert.ok(
-			panel.assets.some((row) => row[0] === "套餐占用" && row[1].includes("3.1%") && row[1].includes("11G")),
+			panel.assets.some(
+				(row) => row[0] === "套餐" && row[1].includes("3.1%") && row[1].includes("11G") && row[1].includes("12-29")
+			),
 			JSON.stringify(panel.assets)
 		);
-		assert.ok(panel.assets.some((row) => row[0] === "套餐周期" && row[1].includes("standard")));
+		assert.equal(panel.assets.length, 1, "one merged plan row: " + JSON.stringify(panel.assets));
 	} finally {
 		delete globalThis.fetch;
 	}
@@ -214,7 +218,7 @@ test("missing key reports no-key without sending any request", async () => {
 		assert.ok(!strip.text.includes("余"), "no balance segment without a key: " + strip.text);
 		const panel = await readPanel(captured);
 		assert.equal(panel.balance, "—");
-		assert.ok(panel.assets.some((row) => row[0] === "API 余额" && row[1] === "未配置 sk- Key"));
+		assert.equal(panel.balanceCaption, "未配置 sk- Key");
 		assert.equal(calls.length, 0, "a missing key never hits the network");
 	} finally {
 		delete globalThis.fetch;
@@ -229,7 +233,7 @@ test("an unreachable upstream degrades to a hint instead of throwing", async () 
 		const captured = boot({ keys: { MIMO_API_KEY: "sk-x" } });
 		const panel = await readPanel(captured);
 		assert.equal(panel.balance, "—");
-		assert.ok(panel.assets.some((row) => row[0] === "API 余额" && row[1] === "网络不可达"));
+		assert.equal(panel.balanceCaption, "网络不可达");
 	} finally {
 		delete globalThis.fetch;
 	}
