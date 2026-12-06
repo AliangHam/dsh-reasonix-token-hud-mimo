@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { apply, resetForTests } from "../dshgo/lib/index.js";
+import { apply, offPeakInfo, resetForTests, shortModelName, stripText } from "../dshgo/lib/index.js";
 import { fetchOfficialPrices, languageModels, loadSettings, parsePricePage, saveSettings, settingsPath } from "../dshgo/lib/settings.js";
 
 /**
@@ -126,6 +126,9 @@ test("strip shows a compact balance without Token Plan", async () => {
 		const captured = boot({ keys: { MIMO_API_KEY: "sk-test" }, config: { currency: "CNY" } });
 		const strip = await readStrip(captured);
 		assert.ok(strip.text.includes("余¥17"), "strip carries the API balance: " + strip.text);
+		assert.ok(strip.text.includes("估¥"), "strip labels the session estimate: " + strip.text);
+		assert.ok(strip.text.includes("flash·"), "strip carries the live model tag: " + strip.text);
+		assert.equal(strip.tone, "good", "healthy assets glow green");
 		assert.ok(!strip.text.includes("TP"), "no plan segment without a tp- key: " + strip.text);
 		assert.ok(!strip.text.includes(" · "), "no padded separators (width): " + strip.text);
 		assert.ok(strip.text.length <= 24, "strip stays within the width budget: " + strip.text);
@@ -146,7 +149,8 @@ test("strip appends TP occupancy when a tp- key is configured", async () => {
 	try {
 		const captured = boot({ keys: { MIMO_API_KEY: "sk-test", MIMO_TOKEN_PLAN_KEY: "tp-test" } });
 		const strip = await readStrip(captured);
-		assert.ok(strip.text.includes("TP3%"), "strip carries plan occupancy: " + strip.text);
+		assert.ok(strip.text.includes("套餐3%"), "strip carries plan occupancy: " + strip.text);
+		assert.equal(strip.tone, "good", "healthy assets glow green");
 		assert.ok(strip.text.includes("余¥17"), "strip keeps the balance: " + strip.text);
 		assert.ok(!strip.text.includes(" · "), "no padded separators (width): " + strip.text);
 		assert.ok(strip.text.length <= 24, "strip stays within the width budget: " + strip.text);
@@ -185,14 +189,66 @@ test("panel shows the plan progress and occupancy rows", async () => {
 		// The progress caption stays short so the label never gets squeezed.
 		assert.equal(panel.planCaption, "339M / 11G");
 		assert.equal(panel.planTone, "good");
-		// Occupancy · remaining · period end merged into a single row.
+		// Occupancy · remaining · period end merged into a single row, plus the
+		// off-peak row whose copy follows the live Beijing clock.
 		assert.ok(
 			panel.assets.some(
 				(row) => row[0] === "套餐" && row[1].includes("3.1%") && row[1].includes("11G") && row[1].includes("12-29")
 			),
 			JSON.stringify(panel.assets)
 		);
-		assert.equal(panel.assets.length, 1, "one merged plan row: " + JSON.stringify(panel.assets));
+		assert.equal(panel.assets.length, 2, "merged plan row + off-peak row: " + JSON.stringify(panel.assets));
+		const night = panel.assets[1];
+		assert.equal(night[0], "夜间闲时");
+		assert.ok(
+			/^0\.8x 生效中 · 08:00 结束$|^00:00 开始 · 还有 /.test(night[1]),
+			"off-peak copy names the state: " + night[1]
+		);
+	} finally {
+		delete globalThis.fetch;
+	}
+});
+
+test("strip head: model ids collapse to a short tag", () => {
+	assert.equal(shortModelName("mi-plan/mimo-v2.6-flash"), "flash");
+	assert.equal(shortModelName("mimo-v2.6-pro"), "pro");
+	assert.equal(shortModelName("mimo-v2.6-pro-ultraspeed"), "ultraspeed");
+	assert.equal(shortModelName("mimo-v2.5-asr"), "asr");
+	assert.equal(shortModelName(""), null);
+	assert.equal(shortModelName(null), null);
+});
+
+test("off-peak window is Beijing 00:00–08:00, read from UTC", () => {
+	// 18:00 UTC == 02:00 Beijing — deep-equal the whole panel copy.
+	assert.deepEqual(offPeakInfo(new Date("2026-12-06T18:00:00Z")), {
+		on: true,
+		text: "0.8x 生效中 · 08:00 结束"
+	});
+	assert.equal(offPeakInfo(new Date("2026-12-06T16:00:00Z")).on, true, "window opens at 00:00 Beijing");
+	const day = offPeakInfo(new Date("2026-12-06T10:00:00Z")); // Beijing 18:00
+	assert.equal(day.on, false);
+	assert.equal(day.text, "00:00 开始 · 还有 6小时");
+	const edge = offPeakInfo(new Date("2026-12-06T15:59:00Z")); // one minute before open
+	assert.equal(edge.on, false);
+	assert.equal(edge.text, "00:00 开始 · 还有 1分");
+});
+
+test("strip text: labels, moon marker and the width budget", async () => {
+	mockFetch({ "https://api.xiaomimimo.com/": BALANCE_BODY, "https://token-plan-cn.": PLAN_BODY });
+	try {
+		const captured = boot({ keys: { MIMO_API_KEY: "sk-test", MIMO_TOKEN_PLAN_KEY: "tp-test" } });
+		await readStrip(captured); // warm the five-minute asset cache
+		const usage = { tokens: 2_000_000, cost: 3, currentModel: "mi-plan/mimo-v2.6-flash" };
+		const peak = stripText(usage, new Date("2026-12-06T10:00:00Z"));
+		assert.equal(peak, "flash·估¥3·套餐3%·余¥17·2M"); // 22 chars, everything fits
+		assert.equal(peak.length, 22);
+		const night = stripText(usage, new Date("2026-12-06T18:00:00Z"));
+		assert.equal(night, "🌙flash·估¥3·套餐3%·余¥17·2M"); // moon costs 2 units: exactly 24
+		assert.equal(night.length, 24);
+		// No model: the moon glues onto the estimate instead of leaving `🌙·`.
+		const bare = stripText({ tokens: 2_000_000, cost: 3, currentModel: null }, new Date("2026-12-06T18:00:00Z"));
+		assert.ok(bare.startsWith("🌙估¥3"), bare);
+		assert.equal(stripText({ tokens: 0, cost: 0, currentModel: null }), "暂无用量");
 	} finally {
 		delete globalThis.fetch;
 	}
@@ -216,6 +272,7 @@ test("missing key reports no-key without sending any request", async () => {
 		const captured = boot({ keys: {} });
 		const strip = await readStrip(captured);
 		assert.ok(!strip.text.includes("余"), "no balance segment without a key: " + strip.text);
+		assert.equal(strip.tone, undefined, "no data means no tint instead of a false green");
 		const panel = await readPanel(captured);
 		assert.equal(panel.balance, "—");
 		assert.equal(panel.balanceCaption, "未配置 sk- Key");

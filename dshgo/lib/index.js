@@ -218,6 +218,7 @@ function emptyUsage() {
     requests: 0,
     peakTokens: 0,
     offTokens: 0,
+    currentModel: null,
     models: []
   }
 }
@@ -321,6 +322,9 @@ function foldSession(session) {
     models.set(name, model)
   }
   summary.models = [...models.values()].sort((a, b) => b.cost - a.cost)
+  // The newest request header wins: it names the model being called right now,
+  // even before its first billed sample lands.
+  summary.currentModel = origin?.model ?? last?.model ?? null
   return summary
 }
 
@@ -495,22 +499,67 @@ function fmtCostCompact(value) {
   return symbol + text
 }
 
-function stripText(usage) {
+/**
+ * Short model tag for the strip head: `mi-plan/mimo-v2.6-flash` → `flash`.
+ * Over-long ids collapse to the last segment so the head never eats the budget.
+ * @param {string | null} model - model id from the live session.
+ * @returns short lowercase tag, or null when unknown.
+ */
+export function shortModelName(model) {
+  if (typeof model !== 'string' || model === '') return null
+  const id = model.split('/').pop().toLowerCase()
+  const short = id.replace(/^mimo-v\d+\.\d+-/, '')
+  if (short.length <= 10) return short
+  const tail = short.split('-').pop()
+  return tail.length > 0 ? tail.slice(0, 10) : short.slice(0, 10)
+}
+
+/**
+ * MiMo Token Plan off-peak: Beijing 00:00–08:00 == UTC 16:00–24:00, credits
+ * burn at 0.8x. Derived from UTC so the phone's timezone cannot drift it.
+ * @param {Date} now - clock to read (injectable for tests).
+ * @returns {{ on: boolean, text: string }} live state + panel copy.
+ */
+export function offPeakInfo(now = new Date()) {
+  const h = now.getUTCHours()
+  const m = now.getUTCMinutes()
+  if (h >= 16) return { on: true, text: '0.8x 生效中 · 08:00 结束' }
+  const mins = (16 - h) * 60 - m
+  const hh = Math.floor(mins / 60)
+  const mm = mins % 60
+  const left = hh > 0 ? (mm > 0 ? `${hh}小时${mm}分` : `${hh}小时`) : `${mm}分`
+  return { on: false, text: `00:00 开始 · 还有 ${left}` }
+}
+
+/**
+ * One strip line: [🌙]model ·估cost · 套餐pct% · 余balance · tokens.
+ * Segments are appended in priority order and stop at the width budget, so
+ * the sacrificial tail (tokens first) disappears before identity or money does.
+ * @param usage - live session summary.
+ * @param {Date} now - clock for the off-peak marker (injectable for tests).
+ * @returns strip text, at most STRIP_MAX_CHARS code units.
+ */
+export function stripText(usage, now = new Date()) {
   if (!usage || usage.tokens === 0) return '暂无用量'
-  // No spaces around `·`: the separators alone used to cost 6 characters of
-  // width. Order is cost · tokens · plan occupancy · balance; each optional
-  // segment is only appended while it still fits the budget.
-  let text = `${fmtCostCompact(usage.cost)}·${fmtTokens(usage.tokens)}`
+  const moon = offPeakInfo(now).on ? '🌙' : ''
+  const model = shortModelName(usage.currentModel)
+  const segs = []
+  if (model) segs.push(moon + model)
+  let est = `估${fmtCostCompact(usage.cost)}`
+  if (!model && moon) est = moon + est // glue, never `🌙·`
+  segs.push(est)
   const plan = mimoState.plan
-  if (plan !== null) {
-    const withPlan = `${text}·TP${Math.round(plan.percent)}%`
-    if (withPlan.length <= STRIP_MAX_CHARS) text = withPlan
+  if (plan !== null) segs.push(`套餐${Math.round(plan.percent)}%`)
+  const balance = mimoState.balance
+  if (balance !== null) segs.push(`余${fmtBalanceShort(balance.amount, balance.currency)}`)
+  segs.push(fmtTokens(usage.tokens))
+  let text = ''
+  for (const seg of segs) {
+    const next = text === '' ? seg : `${text}·${seg}`
+    if (next.length > STRIP_MAX_CHARS) break
+    text = next
   }
-  if (mimoState.balance !== null) {
-    const withBalance = `${text}·余${fmtBalanceShort(mimoState.balance.amount, mimoState.balance.currency)}`
-    if (withBalance.length <= STRIP_MAX_CHARS) text = withBalance
-  }
-  return text.length <= STRIP_MAX_CHARS ? text : text.slice(0, STRIP_MAX_CHARS)
+  return (text === '' ? segs[0] : text).slice(0, STRIP_MAX_CHARS)
 }
 
 /** Human label for one asset failure class; null when there is nothing to say. */
@@ -536,6 +585,16 @@ function assetTone() {
     else if (plan.percent >= 75 && tone !== 'bad') tone = 'warn'
   }
   return tone
+}
+
+/**
+ * Strip tint: worst asset class wins; healthy assets glow green so the pill
+ * reads at a glance, and a missing-key start stays flat instead of lying.
+ */
+function stripTone() {
+  const worst = assetTone()
+  if (worst !== null) return worst
+  return mimoState.balance !== null || mimoState.plan !== null ? 'good' : null
 }
 
 /** Right-side caption of the plan progress: used / total, or a dash. */
@@ -571,7 +630,7 @@ function balanceCaption() {
   return assetErrorText(mimoState.errors.balance) ?? ''
 }
 
-function panelData(usage) {
+function panelData(usage, now = new Date()) {
   const pct = usage.contextPct
   const balance = mimoState.balance
   const plan = mimoState.plan
@@ -598,7 +657,7 @@ function panelData(usage) {
       ['缓存写入', fmtExact(usage.cacheWrite)],
       ['输出', fmtExact(usage.output)]
     ],
-    assets: assetRows,
+    assets: [...assetRows, ['夜间闲时', offPeakInfo(now).text]],
     modelRows:
       usage.models.length === 0
         ? [['暂无模型', '—', '—']]
@@ -959,9 +1018,9 @@ export function apply(ctx, config) {
         if (stopped) return
         const usage = computeUsage(ctx, scope.sessionId)
         const effect = { text: stripText(usage), icon: 'coin' }
-        // A low pay-as-you-go balance or an almost-exhausted Token Plan tints
-        // the strip, mirroring the old chip; the worse class wins.
-        const tone = assetTone()
+        // Healthy assets glow green; a low balance or an almost-exhausted
+        // Token Plan tint it yellow/red — the worse class wins.
+        const tone = stripTone()
         if (tone !== null) effect.tone = tone
         emit(effect)
       }
