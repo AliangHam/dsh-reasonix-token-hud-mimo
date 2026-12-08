@@ -456,6 +456,7 @@ export function resetForTests() {
   priceRows = []
   priceDraft = null
   settingsStatus = ''
+  usageCache = { sessionId: null, at: 0, value: null }
 }
 
 function refreshMimo() {
@@ -515,6 +516,16 @@ export function shortModelName(model) {
 }
 
 /**
+ * True when the live session runs a MiMo model — only then do the official
+ * price table, the model tag and the estimate on the strip mean anything.
+ * @param {string | null} model - model id from the live session.
+ * @returns whether the id belongs to the MiMo family.
+ */
+export function isMimoModel(model) {
+  return typeof model === 'string' && model.toLowerCase().includes('mimo')
+}
+
+/**
  * MiMo Token Plan off-peak: Beijing 00:00–08:00 == UTC 16:00–24:00, credits
  * burn at 0.8x. Derived from UTC so the phone's timezone cannot drift it.
  * @param {Date} now - clock to read (injectable for tests).
@@ -532,7 +543,9 @@ export function offPeakInfo(now = new Date()) {
 }
 
 /**
- * One strip line: [🌙]model ·估cost · 套餐pct% · 余balance · tokens.
+ * One strip line. MiMo sessions get [🌙]model ·估cost · 套餐pct% · 余balance ·
+ * tokens; any other model drops the tag and the estimate (the fallback price
+ * would be a guess) and keeps only 套餐 · 余 — the caller tints that blue.
  * Segments are appended in priority order and stop at the width budget, so
  * the sacrificial tail (tokens first) disappears before identity or money does.
  * @param usage - live session summary.
@@ -542,17 +555,20 @@ export function offPeakInfo(now = new Date()) {
 export function stripText(usage, now = new Date()) {
   if (!usage || usage.tokens === 0) return '暂无用量'
   const moon = offPeakInfo(now).on ? '🌙' : ''
-  const model = shortModelName(usage.currentModel)
+  const mimo = isMimoModel(usage.currentModel)
   const segs = []
-  if (model) segs.push(moon + model)
-  let est = `估${fmtCostCompact(usage.cost)}`
-  if (!model && moon) est = moon + est // glue, never `🌙·`
-  segs.push(est)
+  if (mimo) {
+    const model = shortModelName(usage.currentModel)
+    if (model) segs.push(model)
+    segs.push(`估${fmtCostCompact(usage.cost)}`)
+  }
   const plan = mimoState.plan
   if (plan !== null) segs.push(`套餐${Math.round(plan.percent)}%`)
   const balance = mimoState.balance
-  if (balance !== null) segs.push(`余${fmtBalanceShort(balance.amount, balance.currency)}`)
-  segs.push(fmtTokens(usage.tokens))
+  if (balance !== null) segs.push(`余额${fmtBalanceShort(balance.amount, balance.currency)}`)
+  // The session's own token count is the honest fallback when nothing else fits.
+  if (mimo || segs.length === 0) segs.push(fmtTokens(usage.tokens))
+  if (moon) segs[0] = moon + segs[0] // glue, never `🌙·`
   let text = ''
   for (const seg of segs) {
     const next = text === '' ? seg : `${text}·${seg}`
@@ -588,10 +604,14 @@ function assetTone() {
 }
 
 /**
- * Strip tint: worst asset class wins; healthy assets glow green so the pill
- * reads at a glance, and a missing-key start stays flat instead of lying.
+ * Strip tint: a non-MiMo session reads blue (info) — its estimate is off the
+ * table; otherwise the worst asset class wins, healthy assets glow green,
+ * and a missing-key start stays flat instead of lying.
+ * @param usage - live session summary (may be empty).
+ * @returns tone for the pill, or null to keep the default color.
  */
-function stripTone() {
+function stripTone(usage) {
+  if (usage && usage.tokens > 0 && !isMimoModel(usage.currentModel)) return 'info'
   const worst = assetTone()
   if (worst !== null) return worst
   return mimoState.balance !== null || mimoState.plan !== null ? 'good' : null
@@ -1020,7 +1040,7 @@ export function apply(ctx, config) {
         const effect = { text: stripText(usage), icon: 'coin' }
         // Healthy assets glow green; a low balance or an almost-exhausted
         // Token Plan tint it yellow/red — the worse class wins.
-        const tone = stripTone()
+        const tone = stripTone(usage)
         if (tone !== null) effect.tone = tone
         emit(effect)
       }

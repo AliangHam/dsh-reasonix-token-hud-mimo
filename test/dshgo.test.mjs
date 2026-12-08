@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { apply, offPeakInfo, resetForTests, shortModelName, stripText } from "../dshgo/lib/index.js";
+import { apply, isMimoModel, offPeakInfo, resetForTests, shortModelName, stripText } from "../dshgo/lib/index.js";
 import { fetchOfficialPrices, languageModels, loadSettings, parsePricePage, saveSettings, settingsPath } from "../dshgo/lib/settings.js";
 
 /**
@@ -16,13 +16,13 @@ import { fetchOfficialPrices, languageModels, loadSettings, parsePricePage, save
  */
 
 /** One fake session whose event log reports a single billed assistant sample. */
-function fakeSession() {
+function fakeSession(model = "mi-plan/mimo-v2.6-flash") {
 	return {
 		snapshotEvents: () => [
 			{
 				type: "request/header",
 				time: 1,
-				data: { header: { config: { provider: "custom-tp-breyan", model: "mi-plan/mimo-v2.6-flash" } } }
+				data: { header: { config: { provider: "custom-tp-breyan", model } } }
 			},
 			{
 				type: "assistant/message",
@@ -45,7 +45,7 @@ function boot(options = {}) {
 		}
 	};
 	const ctx = {
-		get: (key) => (key === "credentials" ? credentials : key === "sessions" ? { get: () => fakeSession() } : undefined),
+		get: (key) => (key === "credentials" ? credentials : key === "sessions" ? { get: () => fakeSession(options.model) } : undefined),
 		inject: (_deps, callback) => callback(ctx),
 		dshGo: {
 			strip: (name, fn) => {
@@ -125,7 +125,7 @@ test("strip shows a compact balance without Token Plan", async () => {
 	try {
 		const captured = boot({ keys: { MIMO_API_KEY: "sk-test" }, config: { currency: "CNY" } });
 		const strip = await readStrip(captured);
-		assert.ok(strip.text.includes("余¥17"), "strip carries the API balance: " + strip.text);
+		assert.ok(strip.text.includes("余额¥17"), "strip carries the API balance: " + strip.text);
 		assert.ok(strip.text.includes("估¥"), "strip labels the session estimate: " + strip.text);
 		assert.ok(strip.text.includes("flash·"), "strip carries the live model tag: " + strip.text);
 		assert.equal(strip.tone, "good", "healthy assets glow green");
@@ -151,7 +151,7 @@ test("strip appends TP occupancy when a tp- key is configured", async () => {
 		const strip = await readStrip(captured);
 		assert.ok(strip.text.includes("套餐3%"), "strip carries plan occupancy: " + strip.text);
 		assert.equal(strip.tone, "good", "healthy assets glow green");
-		assert.ok(strip.text.includes("余¥17"), "strip keeps the balance: " + strip.text);
+		assert.ok(strip.text.includes("余额¥17"), "strip keeps the balance: " + strip.text);
 		assert.ok(!strip.text.includes(" · "), "no padded separators (width): " + strip.text);
 		assert.ok(strip.text.length <= 24, "strip stays within the width budget: " + strip.text);
 		const planCall = calls.find((entry) => entry.url.includes("token-plan-cn."));
@@ -216,6 +216,11 @@ test("strip head: model ids collapse to a short tag", () => {
 	assert.equal(shortModelName("mimo-v2.5-asr"), "asr");
 	assert.equal(shortModelName(""), null);
 	assert.equal(shortModelName(null), null);
+	// Only MiMo ids earn the tag and the official-price estimate.
+	assert.equal(isMimoModel("mi-plan/mimo-v2.6-flash"), true);
+	assert.equal(isMimoModel("MiMo-v2.6-pro"), true);
+	assert.equal(isMimoModel("deepseek/deepseek-v3"), false);
+	assert.equal(isMimoModel(null), false);
 });
 
 test("off-peak window is Beijing 00:00–08:00, read from UTC", () => {
@@ -240,15 +245,40 @@ test("strip text: labels, moon marker and the width budget", async () => {
 		await readStrip(captured); // warm the five-minute asset cache
 		const usage = { tokens: 2_000_000, cost: 3, currentModel: "mi-plan/mimo-v2.6-flash" };
 		const peak = stripText(usage, new Date("2026-12-06T10:00:00Z"));
-		assert.equal(peak, "flash·估¥3·套餐3%·余¥17·2M"); // 22 chars, everything fits
-		assert.equal(peak.length, 22);
+		assert.equal(peak, "flash·估¥3·套餐3%·余额¥17·2M"); // 23 chars, everything fits
+		assert.equal(peak.length, 23);
 		const night = stripText(usage, new Date("2026-12-06T18:00:00Z"));
-		assert.equal(night, "🌙flash·估¥3·套餐3%·余¥17·2M"); // moon costs 2 units: exactly 24
-		assert.equal(night.length, 24);
-		// No model: the moon glues onto the estimate instead of leaving `🌙·`.
+		// The moon costs 2 units, so the token tail is the first to go.
+		assert.equal(night, "🌙flash·估¥3·套餐3%·余额¥17");
+		assert.equal(night.length, 22);
+		// Unknown model → non-MiMo mode: no tag, no estimate, moon on the head.
 		const bare = stripText({ tokens: 2_000_000, cost: 3, currentModel: null }, new Date("2026-12-06T18:00:00Z"));
-		assert.ok(bare.startsWith("🌙估¥3"), bare);
+		assert.equal(bare, "🌙套餐3%·余额¥17");
 		assert.equal(stripText({ tokens: 0, cost: 0, currentModel: null }), "暂无用量");
+	} finally {
+		delete globalThis.fetch;
+	}
+});
+
+test("strip: a non-MiMo model drops tag and estimate, tinted blue", async () => {
+	mockFetch({ "https://api.xiaomimimo.com/": BALANCE_BODY, "https://token-plan-cn.": PLAN_BODY });
+	try {
+		const captured = boot({
+			keys: { MIMO_API_KEY: "sk-test", MIMO_TOKEN_PLAN_KEY: "tp-test" },
+			model: "deepseek/deepseek-v3"
+		});
+		const strip = await readStrip(captured);
+		assert.equal(strip.tone, "info", "non-MiMo sessions read blue: " + JSON.stringify(strip));
+		assert.ok(!strip.text.includes("估"), "no estimate off the MiMo price table: " + strip.text);
+		assert.ok(!strip.text.includes("deepseek"), "no model tag: " + strip.text);
+		assert.ok(strip.text.includes("套餐3%"), "plan occupancy stays: " + strip.text);
+		assert.ok(strip.text.includes("余额¥17"), "balance stays: " + strip.text);
+		assert.ok(strip.text.length <= 24, strip.text);
+		// No keys either: the token count is the only honest segment left.
+		const bare = boot({ keys: {}, model: "deepseek/deepseek-v3" });
+		const bareStrip = await readStrip(bare);
+		assert.match(bareStrip.text, /^(🌙)?2M$/, "token fallback: " + bareStrip.text);
+		assert.equal(bareStrip.tone, "info", "still blue without keys");
 	} finally {
 		delete globalThis.fetch;
 	}

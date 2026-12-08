@@ -2,6 +2,17 @@
 
 > ⚠️ 本仓库是 [beijiangwx/dsh-reasonix-token-hud](https://github.com/beijiangwx/dsh-reasonix-token-hud) 的**非官方分支（fork）**，专注小米 MiMo API 的 Token Plan 适配；与小米公司 / Xiaomi MiMo 开放平台无隶属或背书关系，非小米官方项目。以下版本号为本分支的修订记录。
 
+## 1.4.1 — 2026-12-08
+
+状态条两处观感修正。
+
+- **非 MiMo 模型更诚实**：当前模型 id 不含 `mimo`（如切到 deepseek）时，状态条
+  去掉模型前缀与估价段（回退牌价估不准），只显示 `套餐3%·余额¥17`，整条转为
+  蓝色（info）；未配 Key 时兜底显示 tokens。
+- **`余` → `余额`**：余额段改读 `余额¥17`，不再用单字缩写。
+- 70 Node tests：新增非 MiMo 蓝字与 tokens 兜底；`usageCache` 纳入
+  `resetForTests`，避免跨测试复用同一会话。
+
 ## 1.4.0 — 2026-12-06
 
 状态条方案 A（色调版 + 模型前缀）与夜间闲时折扣。
