@@ -1,7 +1,7 @@
 {
-  "name": "reasonix-token-hud-dshgo",
+  "name": "dsh-reasonix-token-hud-mimo",
   "version": "1.4.1-android",
-  "description": "Reasonix Token HUD for dsh-go: live session token usage, context occupancy, estimated CNY cost and account balance in the native phone app.",
+  "description": "用量与费用 HUD：在 dsh-go 原生状态条与面板里实时显示本会话 token 用量、上下文占用、估算费用、API 余额与 Token Plan 套餐占用（含夜间闲时 0.8x 提示）。",
   "type": "module",
   "main": "lib/index.js",
   "dsh": {

@@ -1,4 +1,4 @@
-// reasonix-token-hud-dshgo — native dsh-go HUD for the current session's token
+// dsh-reasonix-token-hud-mimo — native dsh-go HUD for the current session's token
 // usage, context occupancy, estimated cost (official Xiaomi MiMo list prices,
 // CNY or USD), pay-as-you-go API balance and Token Plan quota occupancy.
 //
@@ -31,7 +31,7 @@ import {
 	settingsPath
 } from './settings.js'
 
-export const name = 'reasonix-token-hud-dshgo'
+export const name = 'dsh-reasonix-token-hud-mimo'
 
 const TICK_MS = 3000
 const ASSET_TTL_MS = 5 * 60 * 1000

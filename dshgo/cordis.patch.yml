@@ -8,5 +8,5 @@
 #     planRegion: cn          # 套餐区域：cn（默认）| sgp | ams
 #     settingsPath: ''        # 设置文件路径（默认 ~/.dsh/reasonix-hud.json）
 - insert:
-    - id: reasonix-token-hud-dshgo
-      name: reasonix-token-hud-dshgo
+    - id: dsh-reasonix-token-hud-mimo
+      name: dsh-reasonix-token-hud-mimo

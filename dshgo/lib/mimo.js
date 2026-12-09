@@ -1,5 +1,5 @@
 /**
- * reasonix-token-hud-dshgo — official Xiaomi MiMo asset endpoints.
+ * dsh-reasonix-token-hud-mimo — official Xiaomi MiMo asset endpoints.
  *
  * The dsh-go host half fetches these two endpoints itself (the phone app has
  * no browser CORS boundary to hide behind) and pushes the numbers into the

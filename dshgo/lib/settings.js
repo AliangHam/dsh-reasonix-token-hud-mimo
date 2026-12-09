@@ -1,5 +1,5 @@
 /**
- * reasonix-token-hud-dshgo — persisted settings + official price prefetch.
+ * dsh-reasonix-token-hud-mimo — persisted settings + official price prefetch.
  *
  * The dsh-go settings panel edits values the Cordis config file cannot reach
  * at runtime. Everything lives in one JSON document under `$DSH_HOME`:

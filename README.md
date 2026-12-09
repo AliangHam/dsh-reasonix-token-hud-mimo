@@ -12,7 +12,7 @@ DeepSeek Harness 的右侧栏插件：实时监控**当前会话**的 token 用�
 ## 两个版本
 
 - **网页 / 桌面（Cordis）**：`reasonix-token-hud` —— 右侧栏标签页、头部费用胶囊、底栏余额。
-- **手机 dsh-go 原生**：`reasonix-token-hud-dshgo` —— 输入框上方状态条 + 原生面板，源码在 [`dshgo/`](./dshgo)。
+- **手机 dsh-go 原生**：`dsh-reasonix-token-hud-mimo` —— 输入框上方状态条 + 原生面板，源码在 [`dshgo/`](./dshgo)。
 
 > 名字里的 “Reasonix” 只是向 Reasonix 的 HUD 思路致敬；本项目是独立的 DSH 插件，与 DeepSeek-Reasonix 项目没有隶属或背书关系。
 
